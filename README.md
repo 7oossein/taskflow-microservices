@@ -1,231 +1,299 @@
-# TaskFlow — Architecture Microservices
+ 
+# TaskFlow — Application de gestion des tâches basée sur les microservices
 
-TaskFlow est une application de gestion de tâches développée avec **Spring Boot et une architecture microservices**. Elle permet aux utilisateurs de gérer leurs tâches de manière sécurisée grâce à une authentification JWT.
+## Présentation
 
-Le projet utilise plusieurs technologies pour assurer la communication entre les services, la découverte dynamique des instances et la gestion des notifications asynchrones.
+**TaskFlow** est une application de gestion des tâches développée avec une architecture microservices à l'aide de Spring Boot.
+
+Elle permet aux utilisateurs de gérer leurs tâches personnelles et aux administrateurs de superviser les utilisateurs ainsi que l'ensemble des tâches de la plateforme.
+
+Le projet met en œuvre plusieurs concepts avancés du développement backend : architecture microservices, communication REST, authentification JWT, découverte de services, messagerie asynchrone avec RabbitMQ et notifications en temps réel avec Server-Sent Events (SSE).
 
 ## Architecture du projet
 
-L'application est composée de cinq services principaux :
+Le projet est composé de cinq microservices principaux et d'un module partagé pour les contrats d'événements.
 
-| Service | Port | Responsabilité |
+| Service / Module | Port | Responsabilité |
 |---|---:|---|
+| Discovery Server | 8761 | Découverte des microservices avec Eureka |
 | API Gateway | 8080 | Point d'entrée unique de l'application |
-| Auth Service | 8081 | Inscription, authentification et gestion des utilisateurs |
+| Auth Service | 8081 | Authentification et gestion des utilisateurs |
 | Task Service | 8082 | Gestion des tâches |
-| Notification Service | 8083 | Gestion des notifications et communication SSE |
-| Discovery Server (Eureka) | 8761 | Découverte et enregistrement des microservices |
+| Notification Service | 8083 | Gestion et diffusion des notifications |
+| Contracts | — | Événements partagés entre les services |
 
-### Vue globale
+### Schéma architectural
 
 ```text
-                       CLIENT
-                         |
-                         v
-                 +---------------+
-                 |  API GATEWAY  |
-                 |    :8080      |
-                 +---------------+
-                         |
-              +----------+----------+
-              |          |          |
-              v          v          v
-         +---------+ +---------+ +--------------+
-         |  AUTH   | |  TASK   | | NOTIFICATION |
-         | SERVICE | | SERVICE | |   SERVICE    |
-         |  :8081  | |  :8082  | |    :8083     |
-         +---------+ +---------+ +--------------+
-              |          |          |
-              +----------+----------+
-                         |
-                  +-------------+
-                  |    EUREKA   |
-                  |    :8761    |
-                  +-------------+
+                   Client / Postman
+                          |
+                          v
+                    API Gateway
+                      :8080
+                          |
+              +-----------+-----------+
+              |           |           |
+              v           v           v
+          Auth Service  Task Service  Notification
+            :8081        :8082        Service :8083
+              |           |               ^
+              |           |               |
+              |           +-- RabbitMQ ---+
+              |             Events
+              |
+              +------ REST ------> Task Service
+                    (suppression
+                     des tâches
+                     et changement
+                     de username)
 
-       TASK SERVICE
-             |
-             v
-         RABBITMQ
-             |
-             v
-     NOTIFICATION SERVICE
-             |
-             v
-       SERVER-SENT EVENTS
+                 Discovery Server
+                      Eureka
+                      :8761
 ```
+
+Les microservices s'enregistrent auprès d'Eureka. L'API Gateway utilise cette découverte pour acheminer les requêtes vers les services concernés.
 
 ## Technologies utilisées
 
 ### Backend
 - Java 25
-- Spring Boot 4.2.0
-- Spring Security
+- Spring Boot 4
+- Spring Web
 - Spring Data JPA
-- Spring WebFlux
+- Spring Security
 - Spring Cloud Gateway
 - Spring Cloud Netflix Eureka
-- Spring Cloud LoadBalancer
-- Springdoc OpenAPI / Swagger
+- Spring AMQP
+- Spring WebFlux pour le flux SSE
+
+### Sécurité
+- JSON Web Token (JWT)
+- BCrypt pour le hachage des mots de passe
+- Gestion des rôles USER, ADMIN et SERVICE
+- Architecture stateless
 
 ### Communication
-- REST API
-- JSON
-- JWT (JSON Web Token)
-- RabbitMQ
-- Server-Sent Events (SSE)
+- REST API pour la communication synchrone entre Auth Service et Task Service.
+- RabbitMQ pour la communication asynchrone entre Task Service et Notification Service.
+- Server-Sent Events (SSE) pour la diffusion des notifications en temps réel.
 
 ### Base de données et outils
-- PostgreSQL
+- MySQL
 - Maven
 - Docker
+- RabbitMQ Management
 - IntelliJ IDEA
-- Git / GitHub
+- Postman
+- Swagger / OpenAPI
 
-## Fonctionnalités
+## Fonctionnalités principales
 
 ### 1. Auth Service
-- Inscription des utilisateurs.
-- Authentification avec username et password.
-- Génération de tokens JWT.
-- Vérification de l'identité de l'utilisateur connecté.
-- Gestion des rôles USER et ADMIN.
+
+Gestion des comptes utilisateurs et authentification.
+
+**Fonctionnalités :**
+- Inscription d'un nouvel utilisateur.
+- Connexion avec username et mot de passe.
+- Génération et validation des JWT.
+- Consultation de l'utilisateur connecté.
+- Modification de son propre username.
+- Modification de son propre mot de passe avec vérification de l'ancien.
+- Gestion des utilisateurs par l'administrateur.
+- Modification des rôles.
+- Suppression d'un utilisateur et de ses tâches associées.
+
+**Sécurité :**
+- Les mots de passe sont stockés sous forme de hash BCrypt.
+- Les endpoints d'administration sont réservés aux ADMIN.
+- Les utilisateurs ne peuvent modifier que leurs propres informations.
 
 ### 2. Task Service
-- Création d'une tâche.
-- Consultation des tâches.
-- Consultation d'une tâche par son identifiant.
-- Modification d'une tâche.
-- Suppression d'une tâche.
+
+Gestion complète des tâches.
+
+**Fonctionnalités USER :**
+- Créer une tâche.
+- Afficher ses propres tâches.
+- Consulter une tâche.
+- Modifier une tâche.
+- Supprimer une tâche.
 - Marquer une tâche comme terminée.
 - Réactiver une tâche.
-- Isolation des tâches selon l'utilisateur connecté.
+
+**Fonctionnalités ADMIN :**
+- Consulter toutes les tâches.
+- Consulter les tâches d'un utilisateur.
+- Consulter une tâche par son identifiant.
+- Modifier n'importe quelle tâche.
+- Supprimer n'importe quelle tâche.
+- Marquer une tâche comme terminée ou la réactiver.
+
+**Restriction :** l'administrateur ne peut pas créer de tâches. Cette opération est réservée au rôle USER.
 
 ### 3. Notification Service
-- Réception des événements provenant de RabbitMQ.
-- Enregistrement des notifications.
-- Diffusion des notifications en temps réel avec Server-Sent Events (SSE).
+
+Gestion des notifications liées aux événements des tâches.
+
+Les événements sont transmis depuis Task Service vers Notification Service avec RabbitMQ.
+
+**Événements pris en charge :**
+- Création d'une tâche.
+- Modification d'une tâche.
+- Suppression d'une tâche.
+
+**Fonctionnalités :**
+- Enregistrement des notifications dans la base de données.
+- Association des notifications à leur utilisateur.
+- Diffusion des notifications en temps réel avec SSE.
+- Consultation des notifications.
+- Suivi de leur état de lecture.
 
 ### 4. API Gateway
+
 L'API Gateway constitue le point d'entrée unique de l'application.
 
-Il assure :
-- Le routage des requêtes vers les microservices.
-- La communication avec Eureka.
-- La découverte dynamique des services.
-- Le routage des documentations Swagger.
-- L'accès centralisé aux API.
+Elle permet :
+- De centraliser les requêtes HTTP.
+- De router les requêtes vers les microservices.
+- D'utiliser Eureka pour découvrir les services.
+- De simplifier l'accès aux API.
 
 ### 5. Discovery Server
-Eureka permet :
-- L'enregistrement des microservices.
-- La découverte automatique des services.
-- La communication entre les services sans dépendre directement de leurs adresses physiques.
+
+Le Discovery Server utilise Eureka pour permettre aux microservices de s'enregistrer et de découvrir dynamiquement les autres services.
+
+## Sécurité et gestion des rôles
+
+Le projet utilise JWT pour sécuriser les communications entre le client et les microservices.
+
+Trois rôles sont utilisés :
+
+| Rôle | Permissions |
+|---|---|
+| USER | Gérer ses propres tâches et son compte |
+| ADMIN | Gérer les utilisateurs et toutes les tâches, sauf créer des tâches |
+| SERVICE | Autoriser certaines communications internes entre microservices |
+
+Les mots de passe sont hachés avec BCrypt.
+
+Les JWT permettent d'identifier l'utilisateur et de déterminer ses autorisations.
+
+### Communication interne sécurisée
+
+Lorsqu'un administrateur supprime un utilisateur ou modifie son username, Auth Service communique avec Task Service via REST.
+
+Cette communication utilise un JWT interne ayant le rôle SERVICE.
+
+Cela permet notamment de :
+- Supprimer les tâches de l'utilisateur avant de supprimer son compte.
+- Mettre à jour le username associé à ses tâches.
 
 ## Communication asynchrone avec RabbitMQ
 
-TaskFlow utilise RabbitMQ pour la communication événementielle entre Task Service et Notification Service.
+RabbitMQ est utilisé entre Task Service et Notification Service.
 
-Exemple du fonctionnement :
+**Configuration :**
 
-1. Un utilisateur crée une tâche.
-2. Task Service enregistre la tâche.
-3. Task Service publie un événement `task.created`.
-4. RabbitMQ reçoit l'événement via l'exchange `taskflow.events`.
-5. Notification Service consomme l'événement.
-6. Une notification est enregistrée et peut être diffusée au client via SSE.
-
-Configuration utilisée :
-
-| Élément | Valeur |
+| Élément | Nom |
 |---|---|
 | Exchange | `taskflow.events` |
-| Routing Key | `task.created` |
 | Queue | `taskflow.notifications` |
-| RabbitMQ | `localhost:5672` |
-| Management UI | `http://localhost:15672` |
+| Routing key création | `task.created` |
+| Routing key modification | `task.updated` |
+| Routing key suppression | `task.deleted` |
 
-## API Gateway — Routes principales
+Le Task Service publie des événements après les opérations concernées.
 
-Les requêtes passent par le port 8080.
+Le Notification Service reçoit ces événements, enregistre les notifications et les diffuse aux utilisateurs concernés.
 
-| Méthode | Endpoint | Service |
-|---|---|---|
-| POST | `/auth/register` | Auth |
-| POST | `/auth/login` | Auth |
-| GET | `/auth/me` | Auth |
-| GET | `/taches` | Task |
-| POST | `/taches` | Task |
-| GET | `/taches/{id}` | Task |
-| PUT | `/taches/{id}` | Task |
-| DELETE | `/taches/{id}` | Task |
-| PATCH | `/taches/{id}/terminer` | Task |
-| PATCH | `/taches/{id}/reactiver` | Task |
-| GET | `/notifications/stream` | Notification |
+## Communication en temps réel avec SSE
 
-Les endpoints protégés nécessitent un token JWT dans l'en-tête HTTP :
+Le Notification Service utilise Server-Sent Events pour transmettre les notifications au client sans que celui-ci ait besoin d'interroger régulièrement le serveur.
+
+Endpoint :
 
 ```http
-Authorization: Bearer YOUR_JWT_TOKEN
+GET /notifications/stream
 ```
 
-## Documentation API — Swagger centralisé
+Le client établit une connexion HTTP persistante pour recevoir les notifications au fur et à mesure de leur publication.
 
-Le projet utilise Springdoc OpenAPI pour générer automatiquement la documentation des API.
+## Endpoints principaux
 
-Les documentations individuelles restent accessibles :
+Toutes les requêtes peuvent être envoyées à travers l'API Gateway sur `http://localhost:8080`.
 
-- Auth Service : `http://localhost:8081/swagger-ui/index.html`
-- Task Service : `http://localhost:8082/swagger-ui/index.html`
-- Notification Service : `http://localhost:8083/swagger-ui/index.html`
+### Auth Service
 
-Une interface Swagger centralisée est également disponible via l'API Gateway :
+| Méthode | Endpoint | Description |
+|---|---|---|
+| POST | `/auth/register` | Inscription |
+| POST | `/auth/login` | Connexion |
+| GET | `/auth/me` | Utilisateur connecté |
+| PUT | `/auth/me/username` | Modifier son username |
+| PUT | `/auth/me/password` | Modifier son mot de passe |
 
-**http://localhost:8080/swagger-ui.html**
+### Administration des utilisateurs
 
-Elle regroupe les trois documentations :
+| Méthode | Endpoint | Description |
+|---|---|---|
+| GET | `/utilisateurs` | Afficher tous les utilisateurs |
+| GET | `/utilisateurs/{id}` | Consulter un utilisateur |
+| PATCH | `/utilisateurs/{id}/role` | Modifier son rôle |
+| PUT | `/utilisateurs/{id}/username` | Modifier son username |
+| PUT | `/utilisateurs/{id}/password` | Modifier son mot de passe |
+| DELETE | `/utilisateurs/{id}` | Supprimer un utilisateur |
 
-- Auth Service
-- Task Service
-- Notification Service
+### Task Service
 
-Les documents OpenAPI sont accessibles à travers le Gateway :
+| Méthode | Endpoint | Description |
+|---|---|---|
+| GET | `/taches` | Afficher ses tâches |
+| POST | `/taches` | Créer une tâche (USER uniquement) |
+| GET | `/taches/{id}` | Consulter une tâche |
+| PUT | `/taches/{id}` | Modifier une tâche |
+| DELETE | `/taches/{id}` | Supprimer une tâche |
+| PATCH | `/taches/{id}/terminer` | Terminer une tâche |
+| PATCH | `/taches/{id}/reactiver` | Réactiver une tâche |
+| GET | `/taches/admin` | Afficher toutes les tâches (ADMIN) |
+| GET | `/taches/admin/utilisateur/{username}` | Afficher les tâches d'un utilisateur (ADMIN) |
 
-```text
-http://localhost:8080/v3/api-docs/auth
-http://localhost:8080/v3/api-docs/task
-http://localhost:8080/v3/api-docs/notification
-```
+### Notification Service
+
+| Méthode | Endpoint | Description |
+|---|---|---|
+| GET | `/notifications/stream` | Recevoir les notifications en temps réel |
+
+*Les autres endpoints de consultation et de gestion des notifications dépendent des contrôleurs configurés dans Notification Service.*
 
 ## Installation et lancement
 
 ### Prérequis
 
-Avant de lancer le projet, installer :
-
 - JDK 25
 - Maven
-- PostgreSQL
+- MySQL
 - Docker Desktop
-- IntelliJ IDEA (recommandé)
+- RabbitMQ
 
 ### 1. Cloner le projet
 
 ```bash
 git clone https://github.com/7oossein/taskflow-microservices.git
-
 cd taskflow-microservices
 ```
 
-### 2. Configurer PostgreSQL
+### 2. Configurer MySQL
 
-Créer la base de données :
+Créer les bases de données utilisées par les services :
 
 ```sql
-CREATE DATABASE taskflow;
+CREATE DATABASE taskflow_auth;
+CREATE DATABASE taskflow_tasks;
 ```
 
-Configurer les informations de connexion dans les fichiers `application.properties` des services concernés.
+Configurer les informations de connexion dans les fichiers `application.properties` correspondants.
 
 ### 3. Démarrer RabbitMQ
 
@@ -236,59 +304,110 @@ docker run -d \
   --name rabbitmq-taskflow \
   -p 5672:5672 \
   -p 15672:15672 \
-  rabbitmq:4-management
+  rabbitmq:management
 ```
 
-Configurer les identifiants RabbitMQ dans le fichier de configuration du Notification Service et du Task Service si nécessaire.
+Interface de gestion :
 
-### 4. Démarrer les microservices
+`http://localhost:15672`
 
-Lancer les applications dans cet ordre :
+Identifiants par défaut du conteneur officiel :
 
-1. Discovery Server (port 8761).
-2. Auth Service (port 8081).
-3. Task Service (port 8082).
-4. Notification Service (port 8083).
-5. API Gateway (port 8080).
+- Username : `guest`
+- Password : `guest`
 
-Chaque service peut être démarré depuis IntelliJ IDEA ou avec Maven :
+### 4. Compiler le projet
+
+Si le projet est configuré comme un projet Maven multi-modules :
+
+```bash
+mvn clean install
+```
+
+Si les modules sont compilés séparément, installer d'abord le module Contracts, puis compiler les services qui en dépendent.
+
+### 5. Démarrer les microservices
+
+Démarrer les services dans cet ordre :
+
+1. Discovery Server
+2. Auth Service
+3. Task Service
+4. Notification Service
+5. API Gateway
+
+Pour chaque module :
 
 ```bash
 mvn spring-boot:run
 ```
 
-### 5. Vérifier Eureka
-
-Ouvrir :
+Vérifier Eureka :
 
 `http://localhost:8761`
 
-Les microservices démarrés doivent apparaître dans le tableau de bord Eureka.
-
 ### 6. Accéder à Swagger
 
-Ouvrir :
+Les interfaces Swagger sont disponibles selon la configuration OpenAPI de chaque service :
 
-`http://localhost:8080/swagger-ui.html`
+- Auth Service : `http://localhost:8081/swagger-ui/index.html`
+- Task Service : `http://localhost:8082/swagger-ui/index.html`
+- Notification Service : `http://localhost:8083/swagger-ui/index.html`
 
-Tu peux maintenant consulter et tester les API des trois microservices depuis une seule interface.
+## Tests avec Postman
 
-## Sécurité
+Les requêtes sont envoyées à travers :
 
-La sécurité repose sur Spring Security et JWT.
+```text
+http://localhost:8080
+```
 
-- Authentification par token JWT.
-- Gestion des rôles USER et ADMIN.
-- Protection des endpoints.
-- Communication authentifiée avec les API protégées.
-- Isolation des données des utilisateurs pour les tâches.
+Pour les endpoints protégés, ajouter le JWT dans l'en-tête :
+
+```http
+Authorization: Bearer <JWT_TOKEN>
+```
+
+Exemple d'inscription :
+
+```http
+POST /auth/register
+Content-Type: application/json
+```
+
+```json
+{
+  "username": "testuser",
+  "email": "test@example.com",
+  "password": "password123"
+}
+```
+
+Exemple de connexion :
+
+```http
+POST /auth/login
+Content-Type: application/json
+```
+
+```json
+{
+  "username": "testuser",
+  "password": "password123"
+}
+```
+
+La réponse contient le JWT à utiliser pour les requêtes authentifiées.
 
 ## Auteur
 
 **Houssein Sdiri**
 
 - GitHub : https://github.com/7oossein
+- LinkedIn : https://www.linkedin.com/in/sdiri-houssein-9b987b3b6/
 
----
+## Conclusion
 
-*Projet de développement d'une architecture microservices avec Spring Boot, Spring Cloud et RabbitMQ.*
+TaskFlow est un projet backend basé sur une architecture microservices qui met en pratique la séparation des responsabilités, la communication synchrone et asynchrone, la sécurisation des API et la gestion des événements.
+
+Il constitue une mise en application des concepts de Spring Boot, Spring Cloud, Spring Security, RabbitMQ et des architectures distribuées.

@@ -14,7 +14,12 @@ import java.util.List;
 public class TacheController {
 
     private final TacheService tacheService;
-
+    private boolean estAdmin(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(authority ->
+                        authority.getAuthority().equals("ROLE_ADMIN")
+                );
+    }
     public TacheController(TacheService tacheService) {
         this.tacheService = tacheService;
     }
@@ -45,8 +50,8 @@ public class TacheController {
     ) {
 
         String username = authentication.getName();
-
-        return tacheService.trouverTache(id, username);
+        boolean isAdmin = estAdmin(authentication);
+        return tacheService.trouverTache(id, username, isAdmin);
     }
     @PutMapping("/{id}")
     public Tache modifierTache(
@@ -56,8 +61,8 @@ public class TacheController {
     ) {
 
         String username = authentication.getName();
-
-        return tacheService.modifierTache(id, nouvellesDonnees, username);
+        boolean isAdmin = estAdmin(authentication);
+        return tacheService.modifierTache(id, nouvellesDonnees, username, isAdmin);
     }
     @DeleteMapping("/{id}")
     public String supprimerTache(
@@ -66,10 +71,27 @@ public class TacheController {
     ) {
 
         String username = authentication.getName();
-
-        tacheService.supprimerTache(id, username);
+        boolean isAdmin = estAdmin(authentication);
+        tacheService.supprimerTache(id, username, isAdmin);
 
         return "Tâche supprimée avec succès.";
+    }
+    @DeleteMapping("/utilisateur/{username}")
+    public ResponseEntity<Void> supprimerToutesLesTaches(
+            @PathVariable String username
+    ) {
+        tacheService.supprimerToutesLesTaches(username);
+
+        return ResponseEntity.noContent().build();
+    }
+    @PatchMapping("/utilisateur/{ancienUsername}/username")
+    public ResponseEntity<Void> modifierUsername(
+            @PathVariable String ancienUsername,
+            @RequestBody String nouveauUsername
+    ) {
+        tacheService.modifierUsername(ancienUsername, nouveauUsername);
+
+        return ResponseEntity.noContent().build();
     }
     @PatchMapping("/{id}/terminer")
     public Tache terminerTache(
@@ -78,8 +100,8 @@ public class TacheController {
     ) {
 
         String username = authentication.getName();
-
-        return tacheService.terminerTache(id, username);
+        boolean isAdmin = estAdmin(authentication);
+        return tacheService.terminerTache(id, username, isAdmin);
     }
     @PatchMapping("/{id}/reactiver")
     public Tache reactiverTache(
@@ -88,7 +110,17 @@ public class TacheController {
     ) {
 
         String username = authentication.getName();
-
-        return tacheService.reactiverTache(id, username);
+        boolean isAdmin = estAdmin(authentication);
+        return tacheService.reactiverTache(id, username, isAdmin);
+    }
+    @GetMapping("/admin")
+    public List<Tache> afficherToutesLesTaches() {
+        return tacheService.afficherToutesLesTaches();
+    }
+    @GetMapping("/admin/utilisateur/{username}")
+    public List<Tache> afficherTachesUtilisateur(
+            @PathVariable String username
+    ) {
+        return tacheService.afficherTachesUtilisateur(username);
     }
 }

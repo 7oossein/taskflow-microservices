@@ -3,6 +3,7 @@ package com.taskflow.authservice.service;
 import com.taskflow.authservice.entity.Utilisateur;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -46,5 +47,20 @@ public class JwtService {
                 .parseSignedClaims(token)
                 .getPayload()
                 .getSubject();
+    }
+    public String genererTokenService() {
+        Date maintenant = new Date();
+
+        Date expirationDate = new Date(
+                maintenant.getTime() + 60000
+        );
+
+        return Jwts.builder()
+                .subject("auth-service")
+                .claim("role", "SERVICE")
+                .issuedAt(maintenant)
+                .expiration(expirationDate)
+                .signWith(getSigningKey())
+                .compact();
     }
 }

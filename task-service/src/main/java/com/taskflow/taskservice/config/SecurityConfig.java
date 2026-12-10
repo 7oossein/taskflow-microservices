@@ -2,6 +2,7 @@ package com.taskflow.taskservice.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
@@ -30,6 +31,16 @@ public class SecurityConfig {
                                 "/swagger-ui.html",
                                 "/v3/api-docs/**"
                         ).permitAll()
+                        .requestMatchers(
+                                HttpMethod.DELETE,
+                                "/taches/utilisateur/**"
+                        ).hasRole("SERVICE")
+                        .requestMatchers(
+                                HttpMethod.PATCH,
+                                "/taches/utilisateur/**"
+                        ).hasRole("SERVICE")
+                        .requestMatchers("/taches/admin/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/taches").hasRole("USER")
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(

@@ -42,6 +42,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String username = jwtService.extraireUsername(token);
             String role = jwtService.extraireRole(token);
 
+            if ("SERVICE".equals(role)
+                    && !"auth-service".equals(username)) {
+                response.sendError(
+                        HttpServletResponse.SC_FORBIDDEN,
+                        "Accès réservé au service interne."
+                );
+                return;
+            }
             if (SecurityContextHolder.getContext().getAuthentication() == null) {
 
                 var authentication = new UsernamePasswordAuthenticationToken(
